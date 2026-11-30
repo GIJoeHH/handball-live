@@ -545,6 +545,45 @@ html.capfull #view-erfassen .score .team .tn{max-width:7.5em}
 html.capfull #toAnaRep{display:none}
 
 .benchb{margin:2px 2px 2px 0}.benchb.on{background:#245fa8;color:#fff;border-color:#245fa8}
+
+/* ---------- Erfassung im Ablauf-Modus ---------- */
+.flownav{display:grid;gap:8px}.flownav[hidden]{display:none}
+.fchips{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.fchip{display:grid;justify-items:start;align-content:start;gap:2px;padding:7px 9px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit;font:inherit;text-align:left;min-width:0;cursor:pointer}
+.fchip .fn{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.fchip small{color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.fchip.done{background:color-mix(in srgb,var(--ink) 6%,var(--surface))}
+.fchip.done small{color:var(--ink);font-weight:600}
+.fchip.need small{color:var(--warn,#b06000)}
+.fchip.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.fctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.fctl .fsp{flex:1}
+.fctl .tool{min-height:44px;padding:0 16px}
+html.capflow #view-erfassen [data-fstep]:not(.fon){display:none!important}
+html.capflow #view-erfassen .main{display:block}
+html.capflow #view-erfassen .mcol{display:grid;gap:10px}
+html.capflow #view-erfassen .rcol{position:static}
+html.capflow #view-erfassen .card{padding:12px 14px}
+html.capflow #view-erfassen #plays{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+html.capflow #view-erfassen #plays .btn{min-height:64px;font-size:17px;padding:4px 8px}
+html.capflow #view-erfassen .court{height:min(56vh,560px);width:100%}
+html.capflow #view-erfassen .posrow .btn{min-height:50px}
+html.capflow #view-erfassen #quality{grid-template-columns:1fr 1fr;gap:10px}
+html.capflow #view-erfassen #quality .btn{min-height:min(32vh,240px);font-size:24px}
+html.capflow #view-erfassen .pcard .players{grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:8px}
+html.capflow #view-erfassen .players .btn{min-height:76px}
+html.capflow #view-erfassen .players .btn b{font-size:24px}
+html.capflow #view-erfassen .players.small{grid-template-columns:repeat(auto-fill,minmax(72px,1fr))}
+html.capflow #view-erfassen .players.small .btn{min-height:60px}
+html.capflow #view-erfassen #goalPick{height:min(54vh,520px);width:100%;max-width:none}
+html.capflow #view-erfassen .rcol .resrow{grid-template-columns:minmax(0,1fr) auto}
+html.capflow #view-erfassen .rcol .resgrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+html.capflow #view-erfassen .rcol .resgrid .btn{min-height:86px;font-size:17px}
+html.capflow #view-erfassen .rcol .resrow .undo{min-width:120px}
+html.capflow #view-erfassen .rcol .keeprow{flex-direction:row;flex-wrap:wrap;align-items:center}
+html.capflow.capfull #view-erfassen .court{height:clamp(220px,calc(100vh - 400px),560px)}
+html.capflow.capfull #view-erfassen #goalPick{height:clamp(200px,calc(100vh - 330px),540px)}
+@media (max-width:760px){.fchips{grid-template-columns:repeat(3,minmax(0,1fr))}html.capflow #view-erfassen .rcol .resgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:1000px){html.capfull #view-erfassen .possbar{flex-wrap:wrap}html.capfull #view-erfassen .tools{flex-wrap:wrap;flex:1 1 100%}}
 </style>
 
 </head>
@@ -606,26 +645,28 @@ window.hbHardReload=async function(){
       <button class="tool" id="toAnaRep" title="Keine Szenen erfasst? Spielbericht in der Analyse einlesen">Nur Spielbericht → Analyse</button>
       <button class="tool danger" id="abortGame">Spiel abbrechen</button>
       <button class="tool" id="openSettings">Einstellungen</button>
+      <button class="tool" id="modeBtn" aria-pressed="false" title="Zwischen ganzer Seite und Schritt-für-Schritt-Ablauf wechseln">☰ Ablauf</button>
       <button class="tool" id="fullBtn" aria-pressed="false">⛶ Vollbild</button>
     </div>
   </div>
 
+  <div class="flownav" id="flowNav" hidden></div>
   <div class="main">
-  <div class="mcol">
-    <section class="card">
+  <div class="mcol" data-fstep="0 1 2">
+    <section class="card" data-fstep="0">
       <div class="label"><span><span class="stepn">1</span><span id="playLabel">Spielzug</span> · optional</span><button class="mini" id="editPlays">Namen ändern</button></div>
       <div class="grid g2" id="plays"></div>
     </section>
-    <section class="card" id="posCard">
-      <div class="label"><span><span class="stepn">2</span>Wurfort · Pflicht</span><button class="mini gkchip" id="gkChip"></button></div>
-      <svg class="court" id="court" viewBox="0 0 400 260" role="group" aria-label="Wurfort antippen"></svg>
-      <div class="posrow"><span class="pending">Genau dort antippen, wo geworfen wurde.</span><button class="btn" id="btn7m">Siebenmeter</button></div>
-      <div class="label"><span><span class="stepn">3</span>Wurfqualität</span></div>
-      <div class="grid g2" id="quality"></div>
+    <section class="card" id="posCard" data-fstep="1 2">
+      <div class="label" data-fstep="1"><span><span class="stepn">2</span>Wurfort · Pflicht</span><button class="mini gkchip" id="gkChip"></button></div>
+      <svg class="court" id="court" data-fstep="1" viewBox="0 0 400 260" role="group" aria-label="Wurfort antippen"></svg>
+      <div class="posrow" data-fstep="1"><span class="pending">Genau dort antippen, wo geworfen wurde.</span><button class="btn" id="btn7m">Siebenmeter</button></div>
+      <div class="label" data-fstep="2"><span><span class="stepn">3</span>Wurfqualität</span></div>
+      <div class="grid g2" id="quality" data-fstep="2"></div>
     </section>
   </div>
-  <div class="mcol pcol">
-    <section class="card pcard">
+  <div class="mcol pcol" data-fstep="3">
+    <section class="card pcard" data-fstep="3">
       <div class="label"><span><span class="stepn">4</span><span id="playerLabel">Werfer</span></span></div>
       <div class="pending" id="playerHint"></div>
       <div class="grid players" id="players"></div>
@@ -634,12 +675,12 @@ window.hbHardReload=async function(){
       <div class="grid players small" id="assists" hidden></div>
     </section>
   </div>
-  <div class="mcol rcol">
-    <section class="card gcard">
+  <div class="mcol rcol" data-fstep="4 5">
+    <section class="card gcard" data-fstep="4">
       <div class="label"><span><span class="stepn">5</span>Wurfziel · optional · Sicht des Werfers</span></div>
       <svg class="goal" id="goalPick" viewBox="0 0 300 206" role="group" aria-label="Wurfziel antippen"></svg>
     </section>
-  <section class="card resultbar">
+  <section class="card resultbar" data-fstep="5">
     <div class="label"><span><span class="stepn">6</span>Ergebnis · schließt den Ballbesitz ab</span></div>
     <div class="pending" id="pending"></div>
     <div class="resrow"><div class="grid resgrid" id="results"></div><button class="undo" id="undo">↶ Rückgängig</button></div>
@@ -725,7 +766,7 @@ function parseReport(pages){
 
 (function(){
 const KEY='hb-live-proto-v1';
-const APP_VERSION='64';window.HB_APP_VERSION=APP_VERSION;
+const APP_VERSION='65';window.HB_APP_VERSION=APP_VERSION;
 /* Installierte App erkennen (iPad: navigator.standalone, sonst display-mode) */
 const STANDALONE=!!(window.navigator.standalone||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches));
 if(STANDALONE)document.documentElement.classList.add('standalone');
@@ -986,6 +1027,7 @@ async function keepAwake(){try{
 document.addEventListener('visibilitychange',()=>keepAwake());
 function renderLive(){
   const c=ctx(),p=S.pending,cfg=S.cfg,sc=score();
+  if(S.events.length!==flowEvN){flowEvN=S.events.length;flowStep=flowStart();}
   $('demoNote').hidden=!S.demo;
   $('nameH').innerHTML=logoImg(cfg.nameH,'sm')+`<span class="tn">${esc(cfg.nameH)}</span>`;$('nameG').innerHTML=`<span class="tn">${esc(cfg.nameG)}</span>`+logoImg(cfg.nameG,'sm');
   $('goalsH').textContent=sc.h;$('goalsG').textContent=sc.g;
@@ -1009,7 +1051,7 @@ function renderLive(){
   $('playLabel').textContent=c.side==='H'?'Unser Spielzug':'Gegner spielte';
   const act=plays(c.side).filter(x=>x.active);
   $('plays').innerHTML=act.map(pl=>`<button class="btn${p.play===pl.id?' sel':''}" data-play="${pl.id}" title="${esc(pl.desc)}">${esc(pl.name)}</button>`).join('')||'<div class="pending">Keine Spielzüge aktiv. Unter „Namen ändern“ anlegen.</div>';
-  document.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>{const id=b.dataset.play;S.pending.play=S.pending.play===id?undefined:id;save();render();});
+  document.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>{const id=b.dataset.play;S.pending.play=S.pending.play===id?undefined:id;if(S.pending.play)fAdv(0,1);save();render();});
   if(c.start==='7m'&&!p.pos){p.pos='7m';if(!p.quality)p.quality='frei';}
   const needPos=r=>r!=='tf'&&!p.pos;
   $('keepBtn').textContent=(p.keep?'✓ ':'↺ ')+(c.side==='H'?'Ball bleibt bei uns':'Ball bleibt beim Gegner');
@@ -1024,24 +1066,24 @@ function renderLive(){
   $('results').innerHTML=RES.map(r=>`<button class="btn res ${r==='tor'?'goal':'pos'} ${c.side}${needPos(r)?' locked':''}" data-res="${r}" aria-disabled="${needPos(r)}">${RES_LABEL[c.side][r]}</button>`).join('');
   $('posCard').classList.toggle('need',!p.pos);
   document.querySelectorAll('[data-res]').forEach(b=>b.onclick=()=>{
-    if(needPos(b.dataset.res)){toast('Erst den Wurfort antippen (Schritt 2)');const pc=$('posCard');pc.classList.remove('nudge');void pc.offsetWidth;pc.classList.add('nudge');return;}
+    if(needPos(b.dataset.res)){toast('Erst den Wurfort antippen (Schritt 2)');if(capFlow){flowStep=1;render();return;}const pc=$('posCard');pc.classList.remove('nudge');void pc.offsetWidth;pc.classList.add('nudge');return;}
     const e=commit(b.dataset.res,Date.now(),clockSec());save();
     toast(`${RES_LABEL[e.side][e.result]}${e.player!=null?' · '+pname(e.side,e.player):''}${e.pos?' · '+e.pos:''}${e.ast!=null?' · Assist '+pname('H',e.ast):''}${e.def!=null?' · Abwehr '+pname('H',e.def):''}${e.gz?' · '+GZ_LABEL[e.gz]:''}${e.sm?' · schnelle Mitte':''}${e.keep?' · Ball behalten':''}`);render();});
   const parts=[];if(p.play)parts.push(playName(c.side,p.play));if(p.pos)parts.push(p.pos);if(p.player!=null)parts.push(pname(c.side,p.player));parts.push(p.quality||'bedrängt');if(p.gz)parts.push('Ziel '+GZ_LABEL[p.gz]);if(c.side==='G'&&p.def!=null)parts.push('Abwehr '+pname('H',p.def));if(c.side==='H'&&p.ast!=null)parts.push('Assist '+pname('H',p.ast));
   $('pending').innerHTML='Aktuell: <b>'+parts.map(esc).join(' · ')+'</b>'+(p.pos?'':' · <span class="err">Wurfort fehlt</span> (Techn. Fehler geht ohne)');
   const gp=$('goalPick');gp.setAttribute('viewBox','-48 -42 396 250');gp.innerHTML=goalSVG(p.gz);
   gp.querySelectorAll('[data-gz]').forEach(g=>{const f=()=>{const z=g.dataset.gz;
-    if(GZX.includes(z)){S.pending.gz=z;save();if(needPos('vorbei')){toast(GZ_LABEL[z]+': jetzt den Wurfort antippen, dann wird „Vorbei“ gespeichert');render();return;}const rb=document.querySelector('[data-res="vorbei"]');if(rb)rb.click();return;}
-    S.pending.gz=S.pending.gz===z?undefined:z;save();render();};g.onclick=f;g.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();f();}};});
+    if(GZX.includes(z)){S.pending.gz=z;save();if(needPos('vorbei')){toast(GZ_LABEL[z]+': jetzt den Wurfort antippen, dann wird „Vorbei“ gespeichert');if(capFlow)flowStep=1;render();return;}const rb=document.querySelector('[data-res="vorbei"]');if(rb)rb.click();return;}
+    S.pending.gz=S.pending.gz===z?undefined:z;if(S.pending.gz)fAdv(4,5);save();render();};g.onclick=f;g.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();f();}};});
   {const dt=other(c.side),k=curGK(dt);$('gkChip').textContent=(dt==='G'?'TW Gegner: ':'Unser TW: ')+(k!=null?pname(dt,k):'nicht gesetzt')+' ⇄';$('gkChip').onclick=()=>gkSheet();}
   const svg=$('court');svg.innerHTML=courtSVG(p.pos,p.pos==='7m'?null:p.xy);
   svg.onclick=ev=>{const pt=svg.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;const q=pt.matrixTransform(svg.getScreenCTM().inverse());
-    const x=Math.round(Math.max(0,Math.min(400,q.x))),y=Math.round(Math.max(0,Math.min(260,q.y)));S.pending.pos=regionOf(x,y);S.pending.xy=[x,y];save();render();if(GZX.includes(S.pending.gz)){const rb=document.querySelector('[data-res="vorbei"]');if(rb)rb.click();}};
-  svg.querySelectorAll('[data-rg]').forEach(r=>r.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();const g=GEO.find(g=>g.id===r.dataset.rg);S.pending.pos=g.id;S.pending.xy=[Math.round(g.lx),Math.round(g.ly)];save();render();}});
+    const x=Math.round(Math.max(0,Math.min(400,q.x))),y=Math.round(Math.max(0,Math.min(260,q.y)));S.pending.pos=regionOf(x,y);S.pending.xy=[x,y];fAdv(1,2);save();render();if(GZX.includes(S.pending.gz)){const rb=document.querySelector('[data-res="vorbei"]');if(rb)rb.click();}};
+  svg.querySelectorAll('[data-rg]').forEach(r=>r.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();const g=GEO.find(g=>g.id===r.dataset.rg);S.pending.pos=g.id;S.pending.xy=[Math.round(g.lx),Math.round(g.ly)];fAdv(1,2);save();render();}});
   $('btn7m').classList.toggle('sel',p.pos==='7m');
-  $('btn7m').onclick=()=>{if(S.pending.pos==='7m'){S.pending.pos=undefined;}else{S.pending.pos='7m';S.pending.xy=undefined;S.pending.quality='frei';}save();render();};
+  $('btn7m').onclick=()=>{if(S.pending.pos==='7m'){S.pending.pos=undefined;}else{S.pending.pos='7m';S.pending.xy=undefined;S.pending.quality='frei';fAdv(1,3);}save();render();};
   $('quality').innerHTML=['frei','bedrängt'].map(q=>`<button class="btn${(p.quality||'bedrängt')===q?' sel':''}" data-q="${q}">${q==='frei'?'Frei':'Bedrängt'}</button>`).join('');
-  document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{S.pending.quality=b.dataset.q;save();render();});
+  document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{S.pending.quality=b.dataset.q;fAdv(2,3);save();render();});
   const gr=gridRoster(c.side).slice().sort((x,y)=>x.p.nr-y.p.nr);
   const isAtt=c.side==='H';
   $('playerLabel').textContent=isAtt?'Werfer / Assist':'Werfer Gegner';
@@ -1053,13 +1095,14 @@ function renderLive(){
     else if(P.ast===n){P.ast=undefined;}
     else if(P.player==null){P.player=n;}
     else{P.ast=n;}
+    if(isAtt?P.ast!=null:(P.player!=null&&P.def!=null))fAdv(3,4);
     save();render();});
   $('assists').hidden=true;
   const isDef=c.side==='G';$('defLabel').hidden=!isDef;$('defenders').hidden=!isDef;
   if(isDef){
     $('defText').textContent='Unsere Abwehr · optional';$('defText').title='Beteiligter Abwehrspieler: Block, Ballgewinn oder Parade';
     $('defenders').innerHTML=gridRoster('H').slice().sort((x,y)=>x.p.nr-y.p.nr).map(({p:pl,sn,cls})=>`<button class="btn num${cls}${p.def===pl.nr?' sel':''}" data-df="${pl.nr}" title="${esc(pl.name)}"><b>${pl.nr}</b>${sn?`<small>${esc(sn)}</small>`:''}</button>`).join('');
-    document.querySelectorAll('[data-df]').forEach(b=>b.onclick=()=>{const n=+b.dataset.df;S.pending.def=S.pending.def===n?undefined:n;save();render();});}
+    document.querySelectorAll('[data-df]').forEach(b=>b.onclick=()=>{const n=+b.dataset.df;S.pending.def=S.pending.def===n?undefined:n;if(S.pending.player!=null&&S.pending.def!=null)fAdv(3,4);save();render();});}
   const L=S.events.slice(-60).reverse();
   $('logCount').textContent=posEv().filter(e=>!e.keep).length+' Ballbesitze';
   $('syncBadge').textContent=S.sync?'· abgeglichen':'';
@@ -1073,6 +1116,7 @@ function renderLive(){
     return `<div><span class="s X"></span>${tt}<span>Ballbesitz gewechselt</span></div>`;}).join('')||'<div><span>Noch keine Eingaben. Uhr antippen, dann Ergebnis erfassen.</span></div>';
   $('log').querySelectorAll('[data-penev]').forEach(x=>x.onclick=()=>penSheet(+x.dataset.penev));
   $('undo').disabled=!S.events.length;
+  renderFlow(c,p);
   tick();
 }
 function smState(c){const p=S.pending;if(p.sm!=null)return p.sm;const el=c.w0?(Date.now()-c.w0)/1000:Infinity;return el<=S.cfg.th.smSec;}
@@ -1113,6 +1157,28 @@ function toAllowed(team){const u=toUsed(team);if(u.all>=3)return{ok:false,msg:'A
 $('toBtn').onclick=()=>{const c=ctx(),team=c.side,a=toAllowed(team);if(!a.ok){toast(a.msg);return;}
   const ck=S.clock;if(ck.run){ck.base=clockSec();ck.run=null;}
   S.events.push({type:'to',team,t:Math.round(clockSec()),w:Date.now(),half:S.half});save();toast(`Auszeit ${team==='H'?S.cfg.nameH:S.cfg.nameG} · Uhr angehalten`);render();tick();};
+/* Zwei Erfassungsmodi: ganze Seite oder Ablauf (ein Schritt nach dem anderen, gleiche Bausteine) */
+let capFlow=false,flowStep=0,flowEvN=-1;
+const FLOW=['Spielzug','Wurfort','Qualität','Spieler','Wurfziel','Ergebnis'];
+function flowStart(){return (S.pending&&S.pending.pos==='7m')||ctx().start==='7m'?3:0;}
+const fAdv=(from,to)=>{if(capFlow&&flowStep===from)flowStep=to;};
+function setFlow(on){capFlow=!!on;document.documentElement.classList.toggle('capflow',capFlow);try{localStorage.setItem('hb-live-capmode',capFlow?'flow':'');}catch(e){}
+  const b=$('modeBtn');if(b){b.setAttribute('aria-pressed',capFlow);b.textContent=capFlow?'▦ Ganze Seite':'☰ Ablauf';}}
+$('modeBtn').onclick=()=>{setFlow(!capFlow);flowStep=flowStart();render();window.scrollTo(0,0);toast(capFlow?'Ablauf: ein Schritt nach dem anderen':'Ganze Seite: alle Schritte auf einen Blick');};
+try{if(localStorage.getItem('hb-live-capmode')==='flow')setFlow(true);}catch(e){}
+function renderFlow(c,p){const nav=$('flowNav');nav.hidden=!capFlow;
+  document.querySelectorAll('#view-erfassen [data-fstep]').forEach(el=>el.classList.toggle('fon',el.dataset.fstep.split(' ').includes(String(flowStep))));
+  if(!capFlow){nav.innerHTML='';return;}
+  const isAtt=c.side==='H',pl=[p.player!=null?pname(c.side,p.player):'',isAtt&&p.ast!=null?'Assist '+pname('H',p.ast):'',!isAtt&&p.def!=null?'Abwehr '+pname('H',p.def):''].filter(Boolean).join(' · ');
+  const val=[p.play?playName(c.side,p.play):'',p.pos||'',p.pos?(p.quality||'bedrängt'):'',pl,p.gz?GZ_LABEL[p.gz]:'',''];
+  const has=[!!p.play,!!p.pos,p.quality!=null,p.player!=null,!!p.gz,false],sub=i=>val[i]||(i===1?'Pflicht':i===2?'bedrängt':i===5?'':'optional');
+  const nextOk=flowStep!==1||!!p.pos;
+  nav.innerHTML=`<div class="fchips">${FLOW.map((n,i)=>`<button class="fchip${i===flowStep?' on':''}${val[i]?' done':''}${i===1&&!p.pos?' need':''}" data-fgo="${i}"${i===flowStep?' aria-current="step"':''}><span class="fn"><span class="stepn">${i+1}</span>${n}</span><small>${esc(sub(i))}</small></button>`).join('')}</div>
+    <div class="fctl"><button class="tool" id="fBack"${flowStep?'':' disabled'}>‹ Zurück</button><button class="tool" id="fTf">${esc(RES_LABEL[c.side].tf)}</button><span class="fsp"></span>${flowStep<5?`<button class="tool primary" id="fNext"${nextOk?'':' disabled'}>${has[flowStep]||flowStep===1?'Weiter ›':'Überspringen ›'}</button>`:''}</div>`;
+  nav.querySelectorAll('[data-fgo]').forEach(x=>x.onclick=()=>{flowStep=+x.dataset.fgo;render();});
+  $('fBack').onclick=()=>{flowStep=flowStep===3&&p.pos==='7m'?1:Math.max(0,flowStep-1);render();};
+  if($('fNext'))$('fNext').onclick=()=>{flowStep=flowStep===1&&p.pos==='7m'?3:Math.min(5,flowStep+1);render();};
+  $('fTf').onclick=()=>{const rb=document.querySelector('[data-res="tf"]');if(rb)rb.click();};}
 function setFull(on){document.documentElement.classList.toggle('capfull',!!on);try{localStorage.setItem('hb-live-capfull',on?'1':'');}catch(e){}const fb=$('fullBtn');if(fb){fb.setAttribute('aria-pressed',!!on);fb.textContent=on?'⛶ Vollbild beenden':'⛶ Vollbild';}}
 $('fullBtn').onclick=()=>{setFull(!document.documentElement.classList.contains('capfull'));window.scrollTo(0,0);};
 try{if(localStorage.getItem('hb-live-capfull'))setFull(true);}catch(e){}
