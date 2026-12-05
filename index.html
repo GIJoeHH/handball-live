@@ -792,7 +792,7 @@ function parseReport(pages){
 
 (function(){
 const KEY='hb-live-proto-v1';
-const APP_VERSION='67';window.HB_APP_VERSION=APP_VERSION;
+const APP_VERSION='68';window.HB_APP_VERSION=APP_VERSION;
 /* Installierte App erkennen (iPad: navigator.standalone, sonst display-mode) */
 const STANDALONE=!!(window.navigator.standalone||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches));
 if(STANDALONE)document.documentElement.classList.add('standalone');
@@ -2353,6 +2353,31 @@ function teamSheet(name){const t=teamOf(name);if(!t){toast('Keine Daten zu '+nam
   const sh=$('sheet');sh.querySelectorAll('[data-rsum]').forEach(b=>b.onclick=()=>reportSummary(b.dataset.rsum));
   const pb=sh.querySelector('#st_prep');if(pb){pb.id='st_prep_sh';pb.onclick=()=>{closeSheet();prepareOpponent(t.name);};}}
 document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('[data-tlk]');if(!b)return;ev.preventDefault();teamSheet(b.dataset.tlk);});
+/* Frühere Duelle mit demselben Jahrgang: nur wenn mindestens 4 heutige Spieler damals schon im Team waren */
+const H2H_MIN=4;
+function h2hHistory(t){const A=teamAgg(t),cur=A.players.map(p=>p.name).filter(n=>n&&ptoks(n).length>=2);if(cur.length<H2H_MIN)return [];
+  const D=pdb(),now=seasonNow(),L=leagueState(),out=[],sh=n=>{const w=String(n).trim().split(/\s+/);return w.length>1?w[0]+' '+w[w.length-1]:n;};
+  for(const s of Object.keys(D.seasons).sort().reverse()){if(s>=now)continue;const rec=D.seasons[s],by=new Map();
+    for(const q of [...Object.values(rec.players||{}),...Object.values(rec.auto||{})]){if(!q.team||ourClub(q.team))continue;const k=normT(q.team);if(!by.has(k))by.set(k,{team:q.team,names:[]});by.get(k).names.push(q.name);}
+    let best=null;for(const x of by.values()){const still=cur.filter(n=>x.names.some(m=>samePlayer(m,n)));if(still.length>=H2H_MIN&&(!best||still.length>best.still.length))best={...x,still};}
+    if(!best)continue;
+    const hit=(rec.h2h||[]).flatMap(f=>f.teams),own=hit.find(x=>!x.ours&&normT(x.team)===normT(best.team))||hit.find(x=>!x.ours&&looseTeam(x.team,best.team));
+    let G=own?own.games.map(g=>({gf:g.ga,ga:g.gf})):[];
+    if(!G.length){const o=hit.find(x=>x.ours);if(o)G=o.games.filter(g=>normT(g.opp)===normT(best.team)||looseTeam(g.opp,best.team)).map(g=>({gf:g.gf,ga:g.ga}));}
+    /* frühere Spielberichte derselben Saison */
+    if(!G.length)for(const r of Object.values(L.reports||{})){if(seasonOfDk(r.dk)!==s)continue;const us=ourClub(r.heim.team)?'heim':ourClub(r.gast.team)?'gast':null;if(!us)continue;const th=us==='heim'?r.gast:r.heim;
+      if(cur.filter(n=>(th.roster||[]).some(p=>samePlayer(p.name,n))).length>=H2H_MIN)G.push({gf:(us==='heim'?r.heim:r.gast).gf,ga:th.gf,d:r.datum});}
+    const sc=own&&own.scorers?own.scorers.filter(x=>cur.some(n=>samePlayer(x.name,n))).map(x=>({name:x.name,sum:x.goals.reduce((a,b)=>a+b,0),goals:x.goals})).filter(x=>x.sum>0).sort((a,b)=>b.sum-a.sum):[];
+    out.push({season:s,team:best.team,still:best.still.map(sh),n:best.still.length,games:G,scorers:sc});}
+  return out;}
+function h2hHTML(t){let H=[];try{H=h2hHistory(t);}catch(e){}if(!H.length)return '';
+  const all=H.flatMap(x=>x.games),w=all.filter(g=>g.gf>g.ga).length,d=all.filter(g=>g.gf===g.ga).length,l=all.filter(g=>g.gf<g.ga).length,tf=all.reduce((a,g)=>a+g.gf,0),ta=all.reduce((a,g)=>a+g.ga,0);
+  const res=g=>`<span class="st ${g.gf>g.ga?'ok':g.gf<g.ga?'miss':''}">${g.gf}:${g.ga}</span>`;
+  return `<h3>Frühere Duelle mit diesem Jahrgang</h3>
+    ${all.length?`<div class="pending">Bilanz aus unserer Sicht: <b>${w} S, ${d} U, ${l} N · Tore ${tf}:${ta}</b>. Gezählt werden nur Spielzeiten, in denen mindestens ${H2H_MIN} heutige Spieler schon dabei waren.</div>`:''}
+    ${H.map(x=>`<div class="find info"><span><b>${esc(x.season)}</b> als „${esc(x.team)}“ · ${x.n} heutige Spieler schon dabei (${esc(x.still.join(', '))}).
+      ${x.games.length?`Ergebnisse gegen uns: ${x.games.map(res).join(' ')}.`:'Ergebnisse gegen uns sind nicht gespeichert (Saisontabelle mit Teamblättern einlesen).'}
+      ${x.scorers.length?` Ihre Tore gegen uns damals: ${x.scorers.slice(0,4).map(s=>`${esc(s.name.split(' ').slice(-1)[0])} ${s.goals.join(' + ')}`).join(', ')}.`:''}</span></div>`).join('')}`;}
 function teamDetail(t,maxDay,games){
   const A=teamAgg(t),I=scoutInsights(A),miss=missingDays(t,maxDay),ours=isOurTeam(t.name);
   const oe=oppEntry(t.name);
@@ -2378,7 +2403,7 @@ function teamDetail(t,maxDay,games){
       ${t.games.map(g=>`<tr><td class="num">${g.spieltag||'–'}</td><td class="num">${esc(g.datum)}</td><td>${g.hg==='heim'?'gegen':'bei'} ${esc(g.gegner)}</td><td class="r num ${g.gf>g.ga?'win':g.gf<g.ga?'loss':''}">${g.nr&&leagueState().reports[g.nr]?`<button class="pbtn" data-rsum="${esc(g.nr)}">${g.gf}:${g.ga}</button>`:g.gf+':'+g.ga}</td></tr>`).join('')}</tbody></table></div></div>
     <div><h3>Spieler (antippen öffnet die Spielerdatenbank)</h3><div class="tw"><table><thead><tr><th>Nr.</th><th>Name</th><th class="r">Sp</th><th class="r">Tore</th><th class="r">Ø</th><th class="r">7m</th></tr></thead><tbody>
       ${A.players.filter(p=>p.name||p.tore).map(p=>`<tr><td class="num">${p.nr}</td><td>${plink(p.name,t.name)}</td><td class="r num">${p.games}</td><td class="r num">${p.tore}</td><td class="r num">${f1(p.tore/p.games)}</td><td class="r num">${p.a7?p.g7+'/'+p.a7:'–'}</td></tr>`).join('')||'<tr><td colspan="6" class="pending">Keine Spieler gelesen.</td></tr>'}</tbody></table></div></div></div>${cupGamesHTML(t.name)}`;
-  if(!ours){
+  if(!ours){h+=h2hHTML(t);
     const vs=games.filter(g=>matchTeam(g.nameG,t.name));
     if(vs.length){const E=vs.flatMap(g=>g.events),a=evStats(E,'H'),b=evStats(E,'G');
       const sc={};for(const e of E.filter(e=>e.type==='pos'&&e.side==='G'&&e.result==='tor'&&e.player!=null))sc[e.player]=(sc[e.player]||0)+1;
@@ -3772,6 +3797,7 @@ function pdbMerge(rem,mode){if(!rem||!rem.seasons)return;const D=pdb(),before=JS
     if((r.autoAt||0)>(l.autoAt||0)&&r.auto){l.auto=r.auto;l.autoAt=r.autoAt;}
     if(r.scout){l.scout=l.scout||{};l.scoutSeen=[...new Set([...(l.scoutSeen||[]),...(r.scoutSeen||[])])];for(const k in r.scout){const a=l.scout[k],b=r.scout[k];if(!a||(b.spiele||0)>(a.spiele||0))l.scout[k]=b;}}
     for(const k in r.players||{}){const a=l.players[k],b=r.players[k];if(!a||(b.upd||0)>(a.upd||0))l.players[k]=b;}
+    for(const t of r.h2h||[]){l.h2h=l.h2h||[];const i=l.h2h.findIndex(x=>x.src===t.src);if(i<0)l.h2h.push(t);else if((t.upd||0)>(l.h2h[i].upd||0))l.h2h[i]=t;}
     for(const t of r.tables||[]){l.tables=l.tables||[];const i=l.tables.findIndex(x=>x.src===t.src);if(i<0)l.tables.push(t);else if((t.upd||0)>(l.tables[i].upd||0))l.tables[i]=t;}}
   if(JSON.stringify(D.seasons)!==before){const m=D.modAt;pdbSave();if(rem.modAt&&m)D.modAt=Math.max(m,rem.modAt);try{localStorage.setItem(PDB_KEY,JSON.stringify(D));}catch(e){}}}
 
@@ -3803,7 +3829,7 @@ function seasonFromFile(f){let m=/(?:^|\D)(20\d{2})\s*[-_\/]\s*(\d{2}|20\d{2})(?
 const cellNum=c=>c!==''&&c!=null&&!isNaN(+c);
 /* Saisonstatistik mit einem Blatt pro Team: Kopfzeile mit "Spieler" (Nr.), daneben Name, dann Tore je Gegner, dann "∑" */
 function teamSheetPlayers(wb){
-  const out=[],teams=[];
+  const out=[],teams=[],h2h=[],pend=[];
   for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''});
     let hr=-1,si=-1,ti=-1;for(let i=0;i<Math.min(5,rows.length);i++){const h=rows[i].map(c=>String(c).trim());const a=h.indexOf('Spieler');if(a<0)continue;
       const b=h.findIndex((x,j)=>j>a+1&&/^(∑|summe:?|gesamt:?|tore gesamt)$/i.test(x));if(b>a+2){hr=i;si=a;ti=b;break;}}
@@ -3822,12 +3848,29 @@ function teamSheetPlayers(wb){
       if(played.length)extra['Bestes Spiel']=String(Math.max(...played));
       if(x.share!=null&&x.share<=1)extra['Anteil Teamtore']=Math.round(x.share*100)+' %';
       if(!played.length&&!tore)extra['Hinweis']='ohne Tor, Einsätze nicht erfasst (z. B. Torhüter)';
-      P.push({name:x.name,nr:null,spiele:played.length||(x.avg?Math.round(tore/x.avg):null),tore,cells:x.cells,extra});}
+      const vs=G.map((c,i)=>ourClub(H[c])&&cellNum(x.cells[i])?+x.cells[i]:null).filter(v=>v!=null);
+      P.push({name:x.name,nr:null,spiele:played.length||(x.avg?Math.round(tore/x.avg):null),tore,cells:x.cells,extra,vs});}
     if(!P.length)continue;
     const emptyIn=(a,b)=>{const L=[];for(let i=a;i<b;i++){const hh=H[G[i]];if(/^gegner\s*\d+$/i.test(hh))continue;if(P.every(p=>!cellNum(p.cells[i])))L.push(hh);}return L;};
-    let team=sn;const e1=emptyIn(0,split),e2=split<G.length?emptyIn(split,G.length):[];
-    if(e1.length===1)team=e1[0];else if(e2.length){const both=e1.filter(x=>e2.includes(x));if(both.length===1)team=both[0];}
-    teams.push({sheet:sn,team,n:P.length});for(const p of P){delete p.cells;out.push({...p,team});}}
+    const e1=emptyIn(0,split),e2=split<G.length?emptyIn(split,G.length):[],h1=G.slice(0,split).map(c=>H[c]),h2=G.slice(split).map(c=>H[c]);
+    const miss=split<G.length?h1.filter(x=>!h2.includes(x)):[];
+    /* Ergebnisse links auf dem Blatt (Gegner, P+, P-, T+, T-): nur gespielte Partien */
+    const gi=H.indexOf('Gegner'),ci=k=>H.indexOf(k),games=[];
+    if(gi>=0&&ci('T+')>gi&&ci('T-')>gi){for(const r of rows.slice(hr+1)){const o=String(r[gi]||'').trim(),pp=+r[ci('P+')]||0,pm=+r[ci('P-')]||0;
+      if(!o||!cellNum(r[ci('T+')])||!cellNum(r[ci('T-')])||pp+pm<=0)continue;games.push({opp:o,gf:+r[ci('T+')],ga:+r[ci('T-')]});}}
+    pend.push({sn,P,e1,e2,miss,games});}
+  /* Team je Blatt bestimmen: zuerst über gespiegelte Ergebnisse gegen uns, sonst über die leere eigene Spalte (ohne Gegner, gegen die schon gespielt wurde) */
+  const heur=(x,taken)=>{const pl=new Set(x.games.map(g=>g.opp)),ok=n=>!pl.has(n)&&!taken.has(n);for(const L of [x.e1,x.e1.filter(n=>x.e2.includes(n)),x.miss,x.e2]){const c=[...new Set(L.filter(ok))];if(c.length===1)return c[0];}return x.sn;};
+  const oursX=pend.find(x=>ourClub(x.sn))||pend.find(x=>ourClub(heur(x,new Set())));const taken=new Set();
+  if(oursX){oursX.team=heur(oursX,taken);if(!ourClub(oursX.team))oursX.team=oursX.sn;taken.add(oursX.team);
+    const key=L=>L.map(g=>g.gf+':'+g.ga).sort().join('|'),byOpp=new Map();for(const g of oursX.games){if(!byOpp.has(g.opp))byOpp.set(g.opp,[]);byOpp.get(g.opp).push(g);}
+    for(const x of pend){if(x===oursX)continue;const vs=x.games.filter(g=>ourClub(g.opp));if(!vs.length)continue;const k=key(vs.map(g=>({gf:g.ga,ga:g.gf})));
+      const c=[...byOpp].filter(([n,L])=>key(L)===k&&!taken.has(n));if(c.length===1){x.team=c[0][0];taken.add(x.team);}}}
+  for(const x of pend){if(!x.team){x.team=heur(x,taken);taken.add(x.team);}const team=x.team,P=x.P;
+    teams.push({sheet:x.sn,team,n:P.length});
+    const sc=P.filter(p=>p.vs.length).map(p=>({name:p.name,goals:p.vs}));
+    if(x.games.length||sc.length)h2h.push({team,games:x.games,scorers:sc});
+    for(const p of P){delete p.cells;delete p.vs;out.push({...p,team});}}
   /* Spieler, die nur in einer Torschützenliste (Name, Verein, Tore) stehen, ergänzen */
   for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''});const h=(rows[0]||[]).map(c=>String(c).trim().toLowerCase());
     const ni=h.indexOf('name'),ti=h.indexOf('tore');if(ni<0||ti<0||h.includes('spieler'))continue;const vi=h.findIndex(x=>/verein|team/.test(x)),ai=h.findIndex(x=>/^(t\/s|ø.*)$/.test(x));
@@ -3840,7 +3883,7 @@ function teamSheetPlayers(wb){
       for(const r of rows.slice(i+1)){const name=String(r[ti]||'').trim();if(!name||!cellNum(r[gf])||!cellNum(r[ga]))continue;const sp=si>=0&&cellNum(r[si])?+r[si]:pp>=0&&pm>=0&&cellNum(r[pp])&&cellNum(r[pm])?(+r[pp]+ +r[pm])/2:null;
         if(!sp)continue;T.push({name,sp,gf:+r[gf],ga:+r[ga],pts:pp>=0&&cellNum(r[pp])?+r[pp]:null});}
       if(T.length>=4)tables.push({sheet:sn,teams:T});break;}}
-  return{players:out,teams,tables};
+  return{players:out,teams,tables,h2h};
 }
 function pdbImportSheet(){
   const I=pdbImport;if(I.mode==null){I.ts=teamSheetPlayers(I.wb);I.mode=I.ts.teams.length?'teams':'sheet';I.season=I.season||seasonFromFile(I.file);}
@@ -3904,6 +3947,8 @@ function pdbImportTeams(){
       parts[I.file]={spiele:p.spiele,tore:p.tore,extra:p.extra||{}};if(Object.keys(parts).length>1)merged++;
       rec.players[k]=pdbCombine(e&&e.name.length>p.name.length?e.name:p.name,p.team,parts,now);}
     if(tables.length){rec.tables=(rec.tables||[]).filter(t=>t.src!==I.file);rec.tables.push({src:I.file,teams:tables[0].teams,upd:now});}
+    {const H2=(I.ts.h2h||[]).map(x=>ourClub(x.team)?{team:x.team,ours:true,games:x.games}:{team:x.team,games:x.games.filter(g=>ourClub(g.opp)),scorers:x.scorers}).filter(x=>x.games.length||(x.scorers||[]).length);
+      rec.h2h=(rec.h2h||[]).filter(t=>t.src!==I.file);if(H2.length)rec.h2h.push({src:I.file,teams:H2,upd:now});}
     if(I.season<seasonNow()&&!rec.closed){rec.closed=true;rec.archivedAt=now;}
     pdbSave();save();closeSheet();pdbImport=null;toast(`${players.length} Spieler${tables.length?' und Tabelle':''} für ${I.season} übernommen${merged?`, ${merged} mit vorhandener Tabelle zusammengefasst`:''}`);settings('pdb');};
 }
