@@ -603,6 +603,12 @@ html.capflow #view-erfassen #flowRes .label{flex-wrap:wrap}
   html.capflow #view-erfassen #plays{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:1000px){html.capfull #view-erfassen .possbar{flex-wrap:wrap}html.capfull #view-erfassen .tools{flex-wrap:wrap;flex:1 1 100%}}
 .fgoal .gzl.gzc{font-size:8.5px}
+
+/* Ablauf: optionaler Assist über dem Tor */
+.fast{flex:none;display:flex;align-items:center;gap:6px;overflow-x:auto;padding:2px 0 6px;-webkit-overflow-scrolling:touch}
+.fast .fastl{flex:none;font-weight:600;margin-right:4px;white-space:nowrap}
+.fast .fastl small{display:block;font-weight:400;opacity:.7}
+.fast .btn.num{flex:none;min-width:48px;min-height:44px;padding:4px 8px}
 </style>
 
 </head>
@@ -786,7 +792,7 @@ function parseReport(pages){
 
 (function(){
 const KEY='hb-live-proto-v1';
-const APP_VERSION='66';window.HB_APP_VERSION=APP_VERSION;
+const APP_VERSION='67';window.HB_APP_VERSION=APP_VERSION;
 /* Installierte App erkennen (iPad: navigator.standalone, sonst display-mode) */
 const STANDALONE=!!(window.navigator.standalone||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches));
 if(STANDALONE)document.documentElement.classList.add('standalone');
@@ -1120,10 +1126,12 @@ function renderLive(){
   document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{S.pending.quality=b.dataset.q;fAdv(2,3);save();render();});
   const gr=gridRoster(c.side).slice().sort((x,y)=>x.p.nr-y.p.nr);
   const isAtt=c.side==='H';
-  $('playerLabel').textContent=isAtt?'Werfer / Assist':'Werfer Gegner';
-  $('playerHint').innerHTML=isAtt?'<span class="dot shot"></span>1. Tipp Werfer <span class="dot ast"></span>2. Tipp Assist':'';
+  const flowAtt=capFlow&&isAtt;/* Ablauf: hier nur der Werfer, der Assist kommt optional beim Ergebnis */
+  $('playerLabel').textContent=flowAtt?'Werfer':isAtt?'Werfer / Assist':'Werfer Gegner';
+  $('playerHint').innerHTML=flowAtt?'Assist optional im nächsten Schritt':isAtt?'<span class="dot shot"></span>1. Tipp Werfer <span class="dot ast"></span>2. Tipp Assist':'';
   $('players').innerHTML=gr.map(({p:pl,sn,cls})=>`<button class="btn num${cls}${p.player===pl.nr?' sel shot':isAtt&&p.ast===pl.nr?' sel ast':''}" data-pl="${pl.nr}" title="${esc(pl.name)}${p.player===pl.nr?' · Werfer':isAtt&&p.ast===pl.nr?' · Assist':''}"><b>${pl.nr}</b>${sn?`<small>${esc(sn)}</small>`:''}</button>`).join('');
   document.querySelectorAll('#players [data-pl]').forEach(b=>b.onclick=()=>{const n=+b.dataset.pl,P=S.pending;
+    if(flowAtt){P.player=P.player===n?undefined:n;if(P.ast===n)P.ast=undefined;if(P.player!=null)fAdv(3,4);save();render();return;}
     if(!isAtt){P.player=P.player===n?undefined:n;}
     else if(P.player===n){P.player=undefined;}
     else if(P.ast===n){P.ast=undefined;}
@@ -1217,6 +1225,7 @@ function renderFlowRes(c,p){const box=$('flowRes');if(!capFlow){box.innerHTML=''
     $('faSw').onclick=()=>{S.pending.keep=false;fRes('pfosten');};$('faKeep').onclick=()=>{S.pending.keep=true;fRes('pfosten');};$('faNo').onclick=()=>{S.pending.alu=undefined;save();render();};return;}
   const tw=att?'Torwart Gegner':'Unser Torwart';
   box.innerHTML=`<div class="label"><span><span class="stepn">5</span>Ergebnis · ins Tor tippen</span><span class="flegend">Feld = <b>Tor</b> · ✋ 🦶 🧍 = <b>gehalten</b> (${esc(tw)}) · Rahmen = <b>Pfosten/Latte</b> · außen = <b>vorbei</b></span></div>
+    ${att&&p.pos!=='7m'?`<div class="fast"><span class="fastl">Assist <small>optional</small></span>${gridRoster('H').slice().sort((x,y)=>x.p.nr-y.p.nr).filter(({p:pl})=>pl.nr!==p.player).map(({p:pl})=>`<button class="btn num${p.ast===pl.nr?' sel ast':''}" data-fast="${pl.nr}" title="${esc(pl.name||'')}" aria-pressed="${p.ast===pl.nr}"><b>${pl.nr}</b></button>`).join('')}</div>`:''}
     <svg class="goal fgoal" id="flowGoal" viewBox="-78 -68 456 274" role="group" aria-label="Ergebnis im Tor antippen">${goalFlowSVG(p)}</svg>
     <div class="fres">${['block','tf','7m'].map(r=>`<button class="btn res pos ${c.side}" data-fres="${r}">${RES_LABEL[c.side][r]}</button>`).join('')}
       <button class="btn fsmall" data-fres="tor">Tor ohne Ziel</button><button class="btn fsmall" data-fres="gehalten">Gehalten ohne Ziel</button>
@@ -1226,6 +1235,7 @@ function renderFlowRes(c,p){const box=$('flowRes');if(!capFlow){box.innerHTML=''
   g.querySelectorAll('[data-fsave]').forEach(el=>key(el,()=>{S.pending.gz=el.dataset.fz2;S.pending.save=el.dataset.fsave;fRes('gehalten');}));
   g.querySelectorAll('[data-fz]').forEach(el=>key(el,()=>{S.pending.gz=el.dataset.fz;fRes('vorbei');}));
   g.querySelectorAll('[data-falu]').forEach(el=>key(el,()=>{if(!S.pending.pos){toast('Erst den Wurfort antippen (Schritt 2)');flowStep=1;render();return;}S.pending.alu=el.dataset.falu;S.pending.gz=undefined;save();render();}));
+  box.querySelectorAll('[data-fast]').forEach(el=>el.onclick=()=>{const n=+el.dataset.fast;S.pending.ast=S.pending.ast===n?undefined:n;save();render();});
   box.querySelectorAll('[data-fres]').forEach(el=>el.onclick=()=>{S.pending.gz=undefined;S.pending.save=undefined;fRes(el.dataset.fres);});
   $('fKeep').onclick=()=>{S.pending.keep=!S.pending.keep;save();render();};$('fUndo').onclick=()=>$('undo').click();}
 function renderFlow(c,p){const nav=$('flowNav');nav.hidden=!capFlow;
@@ -1832,8 +1842,8 @@ function analyze(){
     let got=null,present=null;
     if(R0&&R0.roster&&R0.roster[oppSide]&&R0.roster[oppSide].length){{const bnr=R0.meta.nr||((R0.meta.datum||'')+'|'+R0.meta.heim);got=new Map(R0.roster[oppSide].filter(p=>!isBench(bnr,p.name)).map(p=>[pkey(p.name||'#'+p.nr),p.tore||0]));}present=new Set(got.keys());}
     else if(posEv().length>=30&&B.g>=10){got=new Map();present=new Set();for(const p of S.cfg.rosterG){const k=pkey(p.name||'#'+p.nr);present.add(k);got.set(k,cnt[p.nr]||0);}}
-    if(sv&&got){const keyNr=new Set(S.game.key.map(k=>k.nr));const hits=[];
-      for(const p of sv.players){const k=pkey(p.name||'');if(!present.has(k))continue;const g=got.get(k)||0;if(!isStopped(p.avg,g))continue;
+    if(sv&&got){const keyNr=new Set(S.game.key.map(k=>k.nr));const hits=[];const top3=topSet(sv.players,p=>pkey(p.name||''),p=>p.avg);
+      for(const p of sv.players){const k=pkey(p.name||'');if(!present.has(k))continue;const g=got.get(k)||0;if(!isStopped(p.avg,g,top3.has(k)))continue;
         const r=S.cfg.rosterG.find(x=>pkey(x.name||'')===k);if(r&&def.some(f=>f.title.includes(pname('G',r.nr))))continue;hits.push({p,g});}
       for(const {p,g} of hits.sort((a,b)=>(b.p.avg-b.g)-(a.p.avg-a.g)).slice(0,3))add(def,'good',`${p.name} im Griff`,`${g} Tor${g===1?'':'e'}, sonst Ø ${f1(p.avg)} in ${p.g0} Spielen dieser Saison${R0?'':' (laut Erfassung)'}.`);}}
   const cp={};for(const e of PG.filter(e=>e.result==='tor'&&e.pos&&e.pos!=='7m'))cp[e.pos]=(cp[e.pos]||0)+1;
@@ -2209,7 +2219,7 @@ function addToLeague(R){leagueTable._c=null;
 /* Pokalspiele: eigene Ablage, zählen für Teamdaten und Spielerdatenbank, nicht für die Tabelle */
 function allCupHTML(){const C=Object.values(leagueState().cup||{}).sort((a,b)=>(a.dk||'').localeCompare(b.dk||''));if(!C.length)return '';
   return `<section class="card"><h2 class="ch">Pokalspiele</h2><div class="pending">Zählen nicht für die Tabelle. Ergebnis antippen für Analyse und Torschützen.</div><div class="tw"><table><thead><tr><th>Datum</th><th>Heim</th><th>Gast</th><th class="r">Ergebnis</th></tr></thead><tbody>${C.map(r=>{const us=isOurTeam(r.heim.team)?'heim':isOurTeam(r.gast.team)?'gast':null,out=us?(r[us].gf>r[us].ga?'win':r[us].gf<r[us].ga?'loss':''):'';
-    return `<tr class="${us?'ours':''}"><td class="num">${esc(r.datum||'')}</td><td>${logoImg(r.heim.team,'sm')}${esc(r.heim.team)}</td><td>${logoImg(r.gast.team,'sm')}${esc(r.gast.team)}</td><td class="r num ${out}"><button class="pbtn" data-rsum="${esc(r.nr)}">${r.heim.gf}:${r.gast.gf}</button></td></tr>`;}).join('')}</tbody></table></div></section>`;}
+    return `<tr class="${us?'ours':''}"><td class="num">${esc(r.datum||'')}</td><td>${tlink(r.heim.team)}</td><td>${tlink(r.gast.team)}</td><td class="r num ${out}"><button class="pbtn" data-rsum="${esc(r.nr)}">${r.heim.gf}:${r.gast.gf}</button></td></tr>`;}).join('')}</tbody></table></div></section>`;}
 function cupGamesHTML(name){const C=Object.values(leagueState().cup||{}).filter(r=>matchTeam(r.heim.team,name)||matchTeam(r.gast.team,name)).sort((a,b)=>(a.dk||'').localeCompare(b.dk||''));if(!C.length)return '';
   return `<h3>Pokalspiele (nicht in der Tabelle)</h3><div class="tw"><table><thead><tr><th>Datum</th><th>Spiel</th><th class="r">Ergebnis</th><th>Bester Werfer</th></tr></thead><tbody>${C.map(r=>{const s=matchTeam(r.heim.team,name)?'heim':'gast',x=r[s],top=[...(x.roster||[])].sort((a,b)=>b.tore-a.tore)[0];
     return `<tr><td class="num">${esc(r.datum||'')}</td><td>${esc(r.heim.team)} – ${esc(r.gast.team)}</td><td class="r num ${x.gf>x.ga?'win':x.gf<x.ga?'loss':''}"><button class="pbtn" data-rsum="${esc(r.nr)}">${r.heim.gf}:${r.gast.gf}</button></td><td>${top&&top.tore?esc(top.name)+' '+top.tore:'–'}</td></tr>`;}).join('')}</tbody></table></div>`;}
@@ -2334,6 +2344,15 @@ function renderStats(){leagueTable._c=null;
   if($('st_prep'))$('st_prep').onclick=()=>{const tt=T.find(x=>normT(x.name)===statTeam);if(tt)prepareOpponent(tt.name);};
   if($('st_next'))$('st_next').onclick=()=>{const g=nextOwnGame();if(g)prepareOpponent(isOurTeam(g.home)?g.away:g.home);};
 }
+/* Vereinsname als Knopf: öffnet die Team-Infos (wie in der Tabelle) als Fenster */
+const teamOf=name=>{try{return name?leagueTable().find(x=>matchTeam(x.name,name))||null:null;}catch(e){return null;}};
+const tlink=name=>name?(teamOf(name)?`<button class="pbtn" data-tlk="${esc(name)}" title="Team-Infos öffnen">${logoImg(name,'sm')}${esc(name)}</button>`:`${logoImg(name,'sm')}${esc(name)}`):'';
+function teamSheet(name){const t=teamOf(name);if(!t){toast('Keine Daten zu '+name);return;}
+  const reps=Object.values(leagueState().reports||{}),maxDay=Math.max(0,...reps.map(r=>r.spieltag||0));
+  openSheet(head('Team-Infos')+teamDetail(t,maxDay,appGames()).replace('id="teamdet"','id="teamdet_sh"'));
+  const sh=$('sheet');sh.querySelectorAll('[data-rsum]').forEach(b=>b.onclick=()=>reportSummary(b.dataset.rsum));
+  const pb=sh.querySelector('#st_prep');if(pb){pb.id='st_prep_sh';pb.onclick=()=>{closeSheet();prepareOpponent(t.name);};}}
+document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('[data-tlk]');if(!b)return;ev.preventDefault();teamSheet(b.dataset.tlk);});
 function teamDetail(t,maxDay,games){
   const A=teamAgg(t),I=scoutInsights(A),miss=missingDays(t,maxDay),ours=isOurTeam(t.name);
   const oe=oppEntry(t.name);
@@ -2897,7 +2916,7 @@ function scheduleHTML(){
         :r.finished&&r.sk&&!r.cup?'<span class="pending">Spieltag links wählen</span>':false?`<select class="mini" data-setrd="${esc(r.sk)}" aria-label="Spieltag wählen"><option value="">ST wählen</option>${Array.from({length:(L.rounds&&L.rounds.total)||18},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join('')}</select>`
         :`<span class="pending">${r.live?'läuft':r.stale?'Ergebnis fehlt':r.finished?'kein Bericht':'offen'}</span>`;
       h+=r.guess&&!r.rep?`<tr class="guess"><td class="num">${rd}</td><td colspan="5" class="pending">Spiel ${esc(String(r.order).padStart(2,'0'))} · Spielnummer ${esc(r.code)} · Paarung noch unbekannt</td><td>${rep}</td></tr>`
-        :`<tr class="${us?'ours':''}${r.date&&!r.finished&&new Date(r.date)>now&&!gr.label?' future':''}"><td class="num">${r.sk&&!r.cup?`<select class="mini stsel" data-setrd="${esc(r.sk)}" aria-label="Spieltag">${['',...Array.from({length:(L.rounds&&L.rounds.total)||18},(_,k)=>k+1)].map(v=>`<option value="${v}"${(rd||'')===v?' selected':''}>${v||'–'}</option>`).join('')}</select>`:(rd||'–')}${r.cup?' <span class="st">Pokal</span>':''}</td><td class="num">${r.date?esc(gameDate(r.date)):esc(r.datum||'')}</td><td>${logoImg(r.home,'sm')}${esc(r.home||'')}</td><td>${logoImg(r.away,'sm')}${esc(r.away||'')}</td>
+        :`<tr class="${us?'ours':''}${r.date&&!r.finished&&new Date(r.date)>now&&!gr.label?' future':''}"><td class="num">${r.sk&&!r.cup?`<select class="mini stsel" data-setrd="${esc(r.sk)}" aria-label="Spieltag">${['',...Array.from({length:(L.rounds&&L.rounds.total)||18},(_,k)=>k+1)].map(v=>`<option value="${v}"${(rd||'')===v?' selected':''}>${v||'–'}</option>`).join('')}</select>`:(rd||'–')}${r.cup?' <span class="st">Pokal</span>':''}</td><td class="num">${r.date?esc(gameDate(r.date)):esc(r.datum||'')}</td><td>${tlink(r.home)}</td><td>${tlink(r.away)}</td>
           <td class="r num ${out}">${res}${!res&&!r.finished&&!r.cup&&!r.live&&r.home&&r.away?(()=>{const p=progFor(PF||(PF=progModel()),r.home,r.away);return p?`<button class="prog" data-prog="${esc(r.home+'|'+r.away)}" title="Prognose: Sieg Heim ${pctR(p.pH)}, Unentschieden ${pctR(p.pD)}, Sieg Gast ${pctR(p.pA)}">≈ ${progShort(p)}</button>`:'';})():''}${r.live?' <span class="st diff">läuft</span>':''}${r.diff?` <span class="st diff" title="${esc(r.diff)}">≠</span>`:''}</td><td class="r num">${r.h1?esc(r.h1):''}</td><td><span class="lastc">${rep}${r.sk?`<button class="mini x" data-delsk="${esc(r.sk)}" aria-label="Termin löschen" title="Termin löschen">×</button>`:''}</span></td></tr>`;}}
   h+=`</tbody></table></div><div class="pending">Termine und Ergebnisse stammen aus gesicherten handball.net-Seiten, dem eingefügten Teamspielplan und eingelesenen Spielberichten. Den kompletten Spielplan holst du unter <b>Daten holen → Spielplan-Text einfügen</b>: auf der Teamseite alle Spiele markieren und kopieren, bei mehreren Seiten jede Seite nacheinander. ≠ markiert ein Spiel, bei dem Spielbericht und handball.net nicht übereinstimmen.</div></section>`;
   h+=allCupHTML();
@@ -3119,7 +3138,7 @@ function scorerHTML(){
     <div class="form"><label>Spieler suchen<input id="sc_q" type="search" value="${esc(scorerQ)}" placeholder="Name oder Rückennummer"></label>
       <label>Team<select id="sc_team"><option value="">Alle Teams</option>${teamsAll.map(t=>`<option${t===scorerTeam?' selected':''}>${esc(t)}</option>`).join('')}</select></label></div>
     <div class="tw"><table class="ltable"><thead><tr><th>#</th><th>Nr.</th><th>Name</th><th>Team</th><th class="r">Spiele</th><th class="r">Tore</th><th class="r">Ø</th><th class="r">7m</th></tr></thead><tbody>
-    ${shown.map((p,i)=>`<tr class="${isOurTeam(p.team)?'ours':''}"><td class="num">${i+1}</td><td class="num">${p.nr}</td><td>${plink(p.name,p.team)}</td><td>${logoImg(p.team,'sm')}${esc(p.team)}</td><td class="r num${scorerSort==='spiele'?' strong':''}">${p.games}</td><td class="r num${scorerSort==='tore'?' strong':''}">${p.tore}</td><td class="r num${scorerSort==='schnitt'?' strong':''}">${p.games?f1(p.tore/p.games):'–'}</td><td class="r num">${p.a7?p.g7+'/'+p.a7:'–'}</td></tr>`).join('')}
+    ${shown.map((p,i)=>`<tr class="${isOurTeam(p.team)?'ours':''}"><td class="num">${i+1}</td><td class="num">${p.nr}</td><td>${plink(p.name,p.team)}</td><td>${tlink(p.team)}</td><td class="r num${scorerSort==='spiele'?' strong':''}">${p.games}</td><td class="r num${scorerSort==='tore'?' strong':''}">${p.tore}</td><td class="r num${scorerSort==='schnitt'?' strong':''}">${p.games?f1(p.tore/p.games):'–'}</td><td class="r num">${p.a7?p.g7+'/'+p.a7:'–'}</td></tr>`).join('')}
     </tbody></table></div>${!list.length?'<p class="pending">Kein Spieler gefunden.</p>':''}${list.length>25&&!filtered?`<div class="row"><button class="tool" id="sc_all">${scorerAll?'Nur Top 25':'Alle '+list.length+' anzeigen'}</button></div>`:''}</section>`;
 }
 function bindScorer(){
@@ -3173,16 +3192,20 @@ async function reportSummary(code){
 }
 
 /* Gestoppt = Saisonschnitt ab 3 Toren und höchstens die Hälfte davon, mindestens 2,5 Tore weniger */
-const isStopped=(avg,t)=>avg>=3&&t<=avg*0.5&&avg-t>=2.5;
+/* Gestoppt nur, wenn ein Top-Werfer klar einbricht: ein normaler Werfer mit 0 Toren kann auch einfach einen schlechten Tag haben.
+   Top-Werfer = unter den 3 besten des Teams und Ø ≥ 4,5 (oder Ø ≥ 6 ohnehin). Einbruch = höchstens 35 % des Schnitts und mindestens 3,5 Tore darunter. */
+const STOP_TOP=4.5,STOP_STAR=6;
+const isStopped=(avg,t,top)=>(avg>=STOP_STAR||(top&&avg>=STOP_TOP))&&t<=avg*0.35&&avg-t>=3.5;
+const topSet=(list,keyF,avgF)=>new Set(list.slice().sort((a,b)=>avgF(b)-avgF(a)).slice(0,3).map(keyF));
 /* Saisonwerte eines Teams je Spieler, optional ohne ein bestimmtes Spiel (Spielnummer) */
 function seasonPlayersOf(team,exclNr){let t=null;try{t=leagueTable().find(x=>matchTeam(x.name,team));}catch(e){}if(!t)return null;
   const ex=exclNr?t.games.find(g=>g.nr===exclNr):null,out=[];
   for(const p of Object.values(t.P||{})){const q=ex&&(ex.roster||[]).find(r=>pkey(r.name||'')===pkey(p.name||''));const g0=p.games-(q?1:0),t0=p.tore-(q?q.tore:0);if(g0<2)continue;out.push({name:p.name,nr:p.nr,g0,avg:t0/g0});}
   return{team:t,players:out};}
 /* Vorbereitung: in welchen Spielen wurden die Torjäger des Gegners gestoppt? */
-function stoppedGamesHTML(team){const sp=seasonPlayersOf(team);if(!sp)return '';const t=sp.team,top=sp.players.filter(p=>p.avg>=4&&p.g0>=3).sort((a,b)=>b.avg-a.avg).slice(0,3);if(!top.length)return '';
+function stoppedGamesHTML(team){const sp=seasonPlayersOf(team);if(!sp)return '';const t=sp.team,top=sp.players.filter(p=>p.avg>=STOP_TOP&&p.g0>=3).sort((a,b)=>b.avg-a.avg).slice(0,3);if(!top.length)return '';
   const items=top.map(p=>{const G=t.games.filter(g=>(g.roster||[]).some(r=>pkey(r.name||'')===pkey(p.name||''))).map(g=>({g,tore:(g.roster.find(r=>pkey(r.name||'')===pkey(p.name||''))||{}).tore||0}));
-    const st=G.filter(x=>isStopped(p.avg,x.tore));const mn=G.length?Math.min(...G.map(x=>x.tore)):null;
+    const st=G.filter(x=>isStopped(p.avg,x.tore,true));const mn=G.length?Math.min(...G.map(x=>x.tore)):null;
     return st.length?`<b>${esc(p.name)}</b> (Ø ${f1(p.avg)}): ${st.map(x=>`${x.tore} Tor${x.tore===1?'':'e'} ${x.g.hg==='heim'?'gegen':'bei'} ${esc(x.g.gegner)}${x.g.datum?' ('+esc(x.g.datum)+')':''}`).join(', ')}`
       :`<b>${esc(p.name)}</b> (Ø ${f1(p.avg)}): nie gestoppt, mindestens ${mn} Tore in jedem Spiel`;});
   return `<div class="find info"><span><b>Wann wurden die Torjäger gestoppt?</b> ${items.join(' · ')}. ${top.some(p=>true)?'Diese Spiele lohnen sich anzuschauen: Wie hat die Abwehr dort gespielt?':''}</span></div>`;}
@@ -3305,12 +3328,12 @@ function repAnalysis(r){
     for(const p of Object.values(t.P||{})){const g0=p.games-(inT&&inGame.has(pkey(p.name||''))?1:0),t0=p.tore-(inT?(ro.find(q=>pkey(q.name||'')===pkey(p.name||''))||{tore:0}).tore:0);
       if(g0<2)continue;const avg=t0/g0,share=t0/Math.max(1,others.reduce((s2,g)=>s2+g.gf,0));
       if(!inGame.has(pkey(p.name||''))&&(avg>=4||share>=.15))add(4+avg/1.5,o(s),`Schlüsselspieler fehlte: ${T[s]}`,`${p.name} (sonst Ø ${f1(avg)} Tore in ${g0} Spielen) ${isBench(r.nr,p.name)?'saß nur auf der Bank und wurde nicht eingesetzt':'stand nicht im Kader'}.`);}
-    const played=[];
+    const played=[],top3=topSet(Object.values(t.P||{}).filter(x=>x.games>=2),x=>pkey(x.name||''),x=>x.tore/x.games);
     for(const q of ro){const p=Object.values(t.P||{}).find(x=>pkey(x.name||'')===pkey(q.name||''));if(!p)continue;const g0=p.games-(inT?1:0),t0=p.tore-(inT?q.tore:0);if(g0<2)continue;const avg=t0/g0;played.push({q,avg});
       if(q.tore>=avg+4&&q.tore>=6)add(3+(q.tore-avg)/2,s,`${q.name}: Sahnetag`,`${q.tore} Tore, sonst Ø ${f1(avg)}.`);
-      else if(isStopped(avg,q.tore))add(3+(avg-q.tore)/2,o(s),`${q.name} kaltgestellt`,`Nur ${q.tore} Tor${q.tore===1?'':'e'}, sonst Ø ${f1(avg)}. Hinweis auf gute Abwehrarbeit von ${T[o(s)]}.`);}
+      else if(isStopped(avg,q.tore,top3.has(pkey(q.name||''))))add(3+(avg-q.tore)/2,o(s),`${q.name} kaltgestellt`,`Nur ${q.tore} Tor${q.tore===1?'':'e'}, sonst Ø ${f1(avg)} als einer der Top-Werfer von ${T[s]}. Ein so deutlicher Einbruch spricht für gute Abwehrarbeit von ${T[o(s)]}.`);}
     {const L3=played.sort((a,b)=>b.avg-a.avg).slice(0,3),sa=L3.reduce((x,y)=>x+y.avg,0),st=L3.reduce((x,y)=>x+y.q.tore,0);
-      if(L3.length>=2&&sa>=8&&st<=sa*0.6)add(4+(sa-st)/3,o(s),`Top-Werfer von ${T[s]} gestoppt`,`Die ${L3.length} besten Werfer (${L3.map(x=>x.q.name.split(' ')[0]+' '+x.q.name.split(' ').slice(-1)[0]).join(', ')}) zusammen ${st} statt Ø ${f1(sa)} Tore. Das spricht für die Abwehr von ${T[o(s)]} insgesamt.`);}
+      if(L3.length>=2&&sa>=12&&st<=sa*0.55&&sa-st>=5)add(4+(sa-st)/3,o(s),`Top-Werfer von ${T[s]} gestoppt`,`Die ${L3.length} besten Werfer (${L3.map(x=>x.q.name.split(' ')[0]+' '+x.q.name.split(' ').slice(-1)[0]).join(', ')}) zusammen ${st} statt Ø ${f1(sa)} Tore. Das spricht für die Abwehr von ${T[o(s)]} insgesamt.`);}
     const avgF=others.reduce((s2,g)=>s2+g.gf,0)/n,avgA=others.reduce((s2,g)=>s2+g.ga,0)/n;
     if(n>=2&&gf-avgF>=6)add(2+(gf-avgF)/3,s,`${T[s]}: Angriff über Schnitt`,`${gf} Tore, sonst Ø ${f1(avgF)}.`);
     if(n>=2&&avgF-gf>=6)add(2+(avgF-gf)/3,o(s),`${T[s]}: Angriff unter Schnitt`,`Nur ${gf} Tore, sonst Ø ${f1(avgF)}.`);
@@ -3502,7 +3525,7 @@ function scoutReportData(t,cx){
       if(me.def>1&&b>1.1)hd.push({w:1.5+(b-1)*8,text:`Ihr Angriff trifft auf unsere Abwehr, die Gegentore zulässt (Abwehrwert ${me.def.toFixed(2).replace('.',',')}).`});
       if(a>1.15)ch.push({w:1.5+(a-1)*6,text:`Unser Angriff ist im Verhältnis zu ihrer Abwehr klar überlegen.`});}
     const tp=top[0];if(tp){const share=A.tot?tp.avg*A.n/A.tot:0;if(share>=.28){hd.push({w:3+share*5,text:`${tp.name} (Ø ${f1(tp.avg)} Tore, ${Math.round(share*100)} % ihrer Tore). Er muss eng gedeckt werden.`});
-      const k=pkey(tp.name||''),stopped=D.filter(x=>{const q=x.ro.find(r=>pkey(r.name||'')===k);return q&&isStopped(tp.avg,q.tore);});
+      const k=pkey(tp.name||''),stopped=D.filter(x=>{const q=x.ro.find(r=>pkey(r.name||'')===k);return q&&isStopped(tp.avg,q.tore,true);});
       if(stopped.length)ch.push({w:2.5,text:`Wird ${tp.name} gestoppt, wird es für sie schwer: ${stopped.map(x=>`${x.g.gf}:${x.g.ga} ${x.g.hg==='heim'?'gegen':'bei'} ${x.g.gegner}`).join(', ')}.`});}}
     if(A.pens>=3)ch.push({w:1.5+A.pens/2,text:`Viele Zeitstrafen: Ø ${f1(A.pens)} pro Spiel. Überzahl vorbereiten.`});
     if(A.a7>=4&&A.g7/A.a7<.65)ch.push({w:1.5,text:`Schwache 7m-Quote: ${A.g7}/${A.a7}. Ein 7m gegen uns ist für sie kein sicheres Tor.`});
