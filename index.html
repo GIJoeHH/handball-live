@@ -2361,13 +2361,19 @@ function h2hHistory(t){const A=teamAgg(t),cur=A.players.map(p=>p.name).filter(n=
     for(const q of [...Object.values(rec.players||{}),...Object.values(rec.auto||{})]){if(!q.team||ourClub(q.team))continue;const k=normT(q.team);if(!by.has(k))by.set(k,{team:q.team,names:[]});by.get(k).names.push(q.name);}
     let best=null;for(const x of by.values()){const still=cur.filter(n=>x.names.some(m=>samePlayer(m,n)));if(still.length>=H2H_MIN&&(!best||still.length>best.still.length))best={...x,still};}
     if(!best)continue;
-    const hit=(rec.h2h||[]).flatMap(f=>f.teams),own=hit.find(x=>!x.ours&&normT(x.team)===normT(best.team))||hit.find(x=>!x.ours&&looseTeam(x.team,best.team));
-    let G=own?own.games.map(g=>({gf:g.ga,ga:g.gf})):[];
-    if(!G.length){const o=hit.find(x=>x.ours);if(o)G=o.games.filter(g=>normT(g.opp)===normT(best.team)||looseTeam(g.opp,best.team)).map(g=>({gf:g.gf,ga:g.ga}));}
+    /* dieselbe Mannschaft kann je Datei anders heißen (z. B. Blattname „Waldd2“ und „Walddörfer SV 2“): über gemeinsame Spieler zusammenführen */
+    const alias=new Set([normT(best.team)]),names=[...best.names];
+    for(const x of by.values())if(!alias.has(normT(x.team))&&x.names.filter(m=>best.names.some(n=>samePlayer(m,n))).length>=H2H_MIN){alias.add(normT(x.team));names.push(...x.names);}
+    const isAl=n=>alias.has(normT(n))||[...by.values()].some(x=>alias.has(normT(x.team))&&looseTeam(n,x.team));
+    let G=[];const SC=new Map(),own=[];
+    for(const f of rec.h2h||[]){const mine=f.teams.filter(x=>!x.ours&&(isAl(x.team)||(x.scorers||[]).filter(q=>names.some(n=>samePlayer(q.name,n))).length>=3));
+      own.push(...mine);const g1=mine.flatMap(x=>x.games.map(g=>({gf:g.ga,ga:g.gf})));
+      if(g1.length)G.push(...g1);else{const o=f.teams.find(x=>x.ours);if(o)G.push(...o.games.filter(g=>isAl(g.opp)).map(g=>({gf:g.gf,ga:g.ga})));}}
     /* frühere Spielberichte derselben Saison */
     if(!G.length)for(const r of Object.values(L.reports||{})){if(seasonOfDk(r.dk)!==s)continue;const us=ourClub(r.heim.team)?'heim':ourClub(r.gast.team)?'gast':null;if(!us)continue;const th=us==='heim'?r.gast:r.heim;
       if(cur.filter(n=>(th.roster||[]).some(p=>samePlayer(p.name,n))).length>=H2H_MIN)G.push({gf:(us==='heim'?r.heim:r.gast).gf,ga:th.gf,d:r.datum});}
-    const sc=own&&own.scorers?own.scorers.filter(x=>cur.some(n=>samePlayer(x.name,n))).map(x=>({name:x.name,sum:x.goals.reduce((a,b)=>a+b,0),goals:x.goals})).filter(x=>x.sum>0).sort((a,b)=>b.sum-a.sum):[];
+    for(const x of own)for(const q of x.scorers||[]){if(!cur.some(n=>samePlayer(q.name,n)))continue;const k=[...SC.keys()].find(m=>samePlayer(m,q.name))||q.name;SC.set(k,[...(SC.get(k)||[]),...q.goals]);}
+    const sc=[...SC].map(([name,goals])=>({name,goals,sum:goals.reduce((a,b)=>a+b,0)})).filter(x=>x.sum>0).sort((a,b)=>b.sum-a.sum);
     out.push({season:s,team:best.team,still:best.still.map(sh),n:best.still.length,games:G,scorers:sc});}
   return out;}
 function h2hHTML(t){let H=[];try{H=h2hHistory(t);}catch(e){}if(!H.length)return '';
@@ -3858,9 +3864,12 @@ function teamSheetPlayers(wb){
     const gi=H.indexOf('Gegner'),ci=k=>H.indexOf(k),games=[];
     if(gi>=0&&ci('T+')>gi&&ci('T-')>gi){for(const r of rows.slice(hr+1)){const o=String(r[gi]||'').trim(),pp=+r[ci('P+')]||0,pm=+r[ci('P-')]||0;
       if(!o||!cellNum(r[ci('T+')])||!cellNum(r[ci('T-')])||pp+pm<=0)continue;games.push({opp:o,gf:+r[ci('T+')],ga:+r[ci('T-')]});}}
-    pend.push({sn,P,e1,e2,miss,games});}
+    pend.push({sn,P,e1,e2,miss,games,hs:[...new Set(h1)]});}
   /* Team je Blatt bestimmen: zuerst über gespiegelte Ergebnisse gegen uns, sonst über die leere eigene Spalte (ohne Gegner, gegen die schon gespielt wurde) */
-  const heur=(x,taken)=>{const pl=new Set(x.games.map(g=>g.opp)),ok=n=>!pl.has(n)&&!taken.has(n);for(const L of [x.e1,x.e1.filter(n=>x.e2.includes(n)),x.miss,x.e2]){const c=[...new Set(L.filter(ok))];if(c.length===1)return c[0];}return x.sn;};
+  const abbrOf=(sn,h)=>{const a=String(sn).toUpperCase().replace(/\(.*?\)/g,''),b=String(h).toUpperCase(),la=a.replace(/[^A-ZÄÖÜ]/g,''),lb=b.replace(/[^A-ZÄÖÜ]/g,''),da=a.replace(/\D/g,''),db=b.replace(/\D/g,'');
+    return la.length>=3&&(da===db)&&(lb.startsWith(la)||b.split(/[^A-ZÄÖÜ]+/).some(w=>w.length>=3&&w.startsWith(la.slice(0,Math.max(4,Math.min(la.length,w.length))))));};
+  const heur=(x,taken)=>{const pl=new Set(x.games.map(g=>g.opp)),ok=n=>!pl.has(n)&&!taken.has(n);for(const L of [x.e1,x.e1.filter(n=>x.e2.includes(n)),x.miss,x.e2]){const c=[...new Set(L.filter(ok))];if(c.length===1)return c[0];}
+    const ab=[...new Set(x.hs.filter(h=>ok(h)&&abbrOf(x.sn,h)))];if(ab.length===1)return ab[0];return x.sn;};
   const oursX=pend.find(x=>ourClub(x.sn))||pend.find(x=>ourClub(heur(x,new Set())));const taken=new Set();
   if(oursX){oursX.team=heur(oursX,taken);if(!ourClub(oursX.team))oursX.team=oursX.sn;taken.add(oursX.team);
     const key=L=>L.map(g=>g.gf+':'+g.ga).sort().join('|'),byOpp=new Map();for(const g of oursX.games){if(!byOpp.has(g.opp))byOpp.set(g.opp,[]);byOpp.get(g.opp).push(g);}
