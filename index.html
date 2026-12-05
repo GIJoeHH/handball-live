@@ -3941,6 +3941,9 @@ function pdbImportTeams(){
   $('pi_single').onclick=()=>{I.mode='sheet';pdbImportSheet();};
   $('pi_go').onclick=()=>{const rec=seasonRec(I.season),now=Date.now();
     let merged=0;
+    /* erneutes Einlesen derselben Datei: deren alte Werte zuerst entfernen (sonst bleiben falsch zugeordnete Teams stehen) */
+    for(const [k,e] of Object.entries(rec.players)){if(e.parts&&e.parts[I.file]){const parts=Object.assign({},e.parts);delete parts[I.file];if(Object.keys(parts).length)rec.players[k]=pdbCombine(e.name,e.team,parts,e.upd||now);else delete rec.players[k];}
+      else if(e.src==='Tabelle '+I.file)delete rec.players[k];}
     for(const p of players){let k=pkey(p.name)+'|'+normT(p.team||'');
       if(!rec.players[k]&&ourClub(p.team)){const hit=Object.entries(rec.players).find(([kk,e])=>normT(e.team||'')===normT(p.team||'')&&samePlayer(e.name,p.name,true));if(hit)k=hit[0];}
       const e=rec.players[k],parts=e&&e.parts?Object.assign({},e.parts):e&&/^Tabelle /.test(e.src||'')&&e.src!=='Tabelle '+I.file?{[e.src.replace(/^Tabelle /,'')]:{spiele:e.spiele,tore:e.tore,extra:e.extra||{}}}:{};
