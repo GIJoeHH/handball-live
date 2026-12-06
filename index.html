@@ -609,6 +609,18 @@ html.capflow #view-erfassen #flowRes .label{flex-wrap:wrap}
 .fast .fastl{flex:none;font-weight:600;margin-right:4px;white-space:nowrap}
 .fast .fastl small{display:block;font-weight:400;opacity:.7}
 .fast .btn.num{flex:none;min-width:48px;min-height:44px;padding:4px 8px}
+
+/* Spielbeginn: Anwurf per Logo */
+.kickoff{margin:8px 0}
+.korow{display:flex;align-items:stretch;justify-content:center;gap:16px;flex-wrap:wrap}
+.kobtn{flex:1 1 220px;max-width:360px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 12px;border-radius:16px;border:2px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;min-height:150px;justify-content:center}
+.kobtn b{font-size:1.05rem;text-align:center}
+.kobtn small{opacity:.7}
+.kobtn.on{border-color:var(--ink)}
+.kobtn img.logo.ko{width:84px;height:84px;object-fit:contain}
+.koini{width:84px;height:84px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.6rem;background:var(--surface-2)}
+.kovs{align-self:center;font-weight:600;opacity:.6}
+@media (max-width:600px){.kovs{display:none}}
 </style>
 
 </head>
@@ -675,6 +687,7 @@ window.hbHardReload=async function(){
     </div>
   </div>
 
+  <section class="card kickoff" id="kickoff" hidden></section>
   <div class="flownav" id="flowNav" hidden></div>
   <div class="main">
   <div class="mcol" data-fstep="0 1 2">
@@ -792,7 +805,7 @@ function parseReport(pages){
 
 (function(){
 const KEY='hb-live-proto-v1';
-const APP_VERSION='69';window.HB_APP_VERSION=APP_VERSION;
+const APP_VERSION='70';window.HB_APP_VERSION=APP_VERSION;
 /* Installierte App erkennen (iPad: navigator.standalone, sonst display-mode) */
 const STANDALONE=!!(window.navigator.standalone||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches));
 if(STANDALONE)document.documentElement.classList.add('standalone');
@@ -1071,6 +1084,7 @@ function renderLive(){
   $('demoNote').hidden=!S.demo;
   $('nameH').innerHTML=logoImg(cfg.nameH,'sm')+`<span class="tn">${esc(cfg.nameH)}</span>`;$('nameG').innerHTML=`<span class="tn">${esc(cfg.nameG)}</span>`+logoImg(cfg.nameG,'sm');
   $('goalsH').textContent=sc.h;$('goalsG').textContent=sc.g;
+  renderKickoff(c);
   const H=hints(),open=H.filter(h=>!isAcked(h)),top=open[0];
   let hb='';
   if(top){const isNew=top.id+top.val!==lastTop;lastTop=top.id+top.val;
@@ -1183,7 +1197,7 @@ function courtSVG(sel,xy){
 }
 
 /* ---------- Werkzeuge ---------- */
-$('clock').onclick=()=>{const c=S.clock;if(c.run){c.base=clockSec();c.run=null;}else{c.run=Date.now();if(!S.startW)S.startW=Date.now();const L=S.events[S.events.length-1];if(L&&L.type==='half'&&!L.resumed){L.w=Date.now();L.resumed=true;}}save();tick();};
+$('clock').onclick=()=>{const c=S.clock;if(c.run){c.base=clockSec();c.run=null;}else clockGo();save();tick();if(view==='erfassen')renderKickoff(ctx());};
 function penSheet(i){const e=S.events[i];if(!e||e.type!=='pen')return;const R=(e.team==='H'?S.cfg.rosterH.filter(p=>p.status!=='pause'):S.cfg.rosterG).slice().sort((a,b)=>a.nr-b.nr);
   const cnt=nr=>S.events.filter(x=>x.type==='pen'&&x.team===e.team&&x.nr===nr).length;
   openSheet(head(`2 Minuten ${esc(e.team==='H'?S.cfg.nameH:S.cfg.nameG)} · ${fmt(evTime(e))}`)+`<p class="pending">Wer hat die Zeitstrafe bekommen? Die Zahl zeigt bisherige Zeitstrafen in diesem Spiel.</p>
@@ -1202,6 +1216,20 @@ $('toBtn').onclick=()=>{const c=ctx(),team=c.side,a=toAllowed(team);if(!a.ok){to
 /* Zwei Erfassungsmodi: ganze Seite oder Ablauf (ein Schritt nach dem anderen, gleiche Bausteine) */
 let capFlow=false,flowStep=0,flowEvN=-1;
 const FLOW=['Spielzug','Wurfort','Qualität','Spieler','Ergebnis'];
+/* Spielbeginn: Logos beider Vereine, Tipp auf ein Logo legt den Anwurf fest und startet die Uhr.
+   2. Halbzeit: nur das Logo der Mannschaft mit Anwurf (die andere als in HZ1), Tipp startet die Uhr. */
+const lastHalf=()=>{const L=S.events[S.events.length-1];return L&&L.type==='half'?L:null;};
+function kickoffOpen(){if(S.half===2){const L=lastHalf();return !!L&&!L.resumed&&!S.clock.run;}return !S.kickoff&&S.half===1&&!S.events.some(e=>e.type==='pos'||e.type==='half');}
+function clockGo(){const c=S.clock;if(c.run)return;c.run=Date.now();if(!S.startW)S.startW=Date.now();const L=lastHalf();if(L&&!L.resumed){L.w=Date.now();L.resumed=true;}}
+function renderKickoff(c){const box=$('kickoff');if(!kickoffOpen()){box.hidden=true;box.innerHTML='';return;}box.hidden=false;
+  const ini=n=>esc(String(n||'?').split(/[\s-]+/).filter(w=>/[A-Za-zÄÖÜ]/.test(w)).slice(0,3).map(w=>w[0]).join('').toUpperCase()),nm=sd=>sd==='H'?S.cfg.nameH:S.cfg.nameG,
+    btn=(sd,on)=>`<button class="kobtn ${sd}${on?' on':''}" data-ko="${sd}" aria-pressed="${!!on}">${logoImg(nm(sd),'ko')||`<span class="koini">${ini(nm(sd))}</span>`}<b>${esc(nm(sd))}</b><small>${sd==='H'?'Wir':'Gegner'} · ▶ Uhr startet</small></button>`;
+  if(S.half===2){box.innerHTML=`<div class="label"><span>2. Halbzeit · Anwurf ${esc(nm(c.side))}</span><span class="pending">Logo antippen startet die Uhr</span></div><div class="korow">${btn(c.side,true)}</div>`;}
+  else box.innerHTML=`<div class="label"><span>Wer hat Anwurf? · Logo antippen startet die Uhr</span><span class="pending">2. Halbzeit: Anwurf automatisch für die andere Mannschaft</span></div>
+    <div class="korow">${btn('H',false)}<span class="kovs">Anwurf</span>${btn('G',false)}</div>`;
+  box.querySelectorAll('[data-ko]').forEach(b=>b.onclick=()=>{const sd=b.dataset.ko;
+    if(S.half===1){if(ctx().side!==sd)S.events.push({type:'switch',side:sd,t:Math.round(clockSec()),w:Date.now(),half:1});S.kickoff=sd;S.pending={};}
+    clockGo();save();toast('Anwurf '+nm(sd)+' · Uhr läuft');render();tick();});}
 function flowStart(){return (S.pending&&S.pending.pos==='7m')||ctx().start==='7m'?3:0;}
 const fAdv=(from,to)=>{if(capFlow&&flowStep===from)flowStep=to;};
 function setFlow(on){capFlow=!!on;document.documentElement.classList.toggle('capflow',capFlow);try{localStorage.setItem('hb-live-capmode',capFlow?'flow':'');}catch(e){}
@@ -1393,7 +1421,7 @@ function renderSettings(){const tab=setTab;
   if($('s_new'))$('s_new').onclick=confirmNew;if($('s_data'))$('s_data').onclick=dataSheet;
 }
 function resetGame(keepPrep){
-  S.events=[];S.clock={base:0,run:null};S.half=1;S.startW=null;S.pending={};S.acks={};S.report=null;S.sync=null;S.reportOurs=null;S.demo=false;
+  S.events=[];S.clock={base:0,run:null};S.half=1;S.startW=null;S.pending={};S.acks={};S.report=null;S.sync=null;S.reportOurs=null;S.demo=false;S.kickoff=null;
   if(!keepPrep){S.game=defGame();if(S.cfg.nameG==='Beispielgegner')S.cfg.nameG='Gegner';}
   listOpen=false;
 }
